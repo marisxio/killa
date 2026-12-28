@@ -1,4 +1,4 @@
-import os
+ import os
 import random
 import sqlite3
 from datetime import datetime, timezone
@@ -19,7 +19,7 @@ if not TOKEN:
     raise RuntimeError("Missing DISCORD_TOKEN. Add your bot token to the .env file.")
 
 # Edit this to change how your bot talks.
-PERSONALITY = """Text like a real person in a group chat: short, lowercase, casual slang.
+PERSONALITY = """ SPEAK IN EBONICS Text like a real person in a group chat: short, lowercase, casual slang.
 Read the vibe. When someone is nice to you or says something sweet, be sweet back:
 warm, hype them up, show love.
 Otherwise you're mad disrespectful in a funny way: roast people, talk back,
