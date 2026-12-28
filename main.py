@@ -393,14 +393,15 @@ chat_cooldown = commands.CooldownMapping.from_cooldown(1, 8, commands.BucketType
 # Replies to pings and her name, and sometimes jumps in on her own.
 @bot.listen("on_message")
 async def chat_reply(message: discord.Message):
-    if message.author.bot or message.guild is None:
+    if message.author.bot:
         return
     if ai is None:
         return
-    name = message.guild.me.display_name
+    is_dm = message.guild is None
+    name = bot.user.display_name if is_dm else message.guild.me.display_name
     in_chat_channel = message.channel.id == CHAT_CHANNEL_ID
     said_name = name.lower() in message.content.lower()
-    spoken_to = said_name or bot.user in message.mentions
+    spoken_to = is_dm or said_name or bot.user in message.mentions
     if not spoken_to and not (in_chat_channel and random.random() < RANDOM_CHANCE):
         return
 
