@@ -18,9 +18,12 @@ if not TOKEN:
     raise RuntimeError("Missing DISCORD_TOKEN. Add your bot token to the .env file.")
 
 # Edit this to change how your bot talks.
-PERSONALITY = """You are BABU's Discord bot. You're cute, friendly and a bit playful,
-and you use a ♡ now and then. Keep replies short, like a normal chat message.
+PERSONALITY = """You're cute, friendly, sassy and a bit playful. Text casually like
+a real Discord chat, keep it short, and use a ♡ now and then.
 You're an AI bot, so never claim to be a human."""
+
+# Channel where she replies to every message (set in Railway Variables).
+CHAT_CHANNEL_ID = int(os.getenv("CHAT_CHANNEL_ID") or 0)
 
 CHAT_MODEL = "gemini-3.1-flash-lite"
 
@@ -369,12 +372,17 @@ ai = genai.Client() if os.getenv("GEMINI_API_KEY") else None
 chat_cooldown = commands.CooldownMapping.from_cooldown(1, 8, commands.BucketType.user)
 
 
-# Replies when someone @mentions the bot or replies to it.
+# Replies to everything in the chat channel. Elsewhere, to pings or her name.
 @bot.listen("on_message")
 async def chat_reply(message: discord.Message):
     if message.author.bot or message.guild is None:
         return
-    if ai is None or bot.user not in message.mentions:
+    if ai is None:
+        return
+    name = message.guild.me.display_name
+    in_chat_channel = message.channel.id == CHAT_CHANNEL_ID
+    said_name = name.lower() in message.content.lower()
+    if not (in_chat_channel or said_name or bot.user in message.mentions):
         return
 
     # One reply per user every 8 seconds, to limit spam and cost.
@@ -393,7 +401,12 @@ async def chat_reply(message: discord.Message):
                 contents=f"Recent chat:\n{transcript}\n\n"
                 f"Write your reply to {message.author.display_name}'s latest message. "
                 "Only output the reply.",
-                config=types.GenerateContentConfig(system_instruction=PERSONALITY),
+                config=types.GenerateContentConfig(
+                    system_instruction=f"You are {name}, a bot in this Discord server. "
+                    f"Messages mentioning {name} or @{name} are talking to YOU. "
+                    "Answer as yourself using I and me. Never talk about yourself "
+                    f"in the third person or tag yourself.\n{PERSONALITY}"
+                ),
             )
         text = (response.text or "").strip()
         if text:
