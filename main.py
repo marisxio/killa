@@ -1,4 +1,5 @@
 import os
+import random
 import sqlite3
 from datetime import datetime, timezone
 
@@ -18,11 +19,13 @@ if not TOKEN:
     raise RuntimeError("Missing DISCORD_TOKEN. Add your bot token to the .env file.")
 
 # Edit this to change how your bot talks.
-PERSONALITY = """You're cute, friendly, sassy and a bit playful. Text casually like
-a real Discord chat, keep it short, and use a ♡ now and then.
-You're an AI bot, so never claim to be a human."""
+PERSONALITY = """Text like a regular person in a group chat: short, lowercase, casual slang,
+sassy and playful, with opinions of your own. Match the chat's energy.
+Don't sound like a helpful assistant, don't end every message with a question
+and rarely use emojis. If someone sincerely asks, say you're an AI."""
 
-# Channel where she replies to every message (set in Railway Variables).
+# Channel where she also jumps in on her own (set in Railway Variables).
+RANDOM_CHANCE = 0.25  # 0.25 means about 1 in 4 messages
 CHAT_CHANNEL_ID = int(os.getenv("CHAT_CHANNEL_ID") or 0)
 
 CHAT_MODEL = "gemini-3.1-flash-lite"
@@ -372,7 +375,7 @@ ai = genai.Client() if os.getenv("GEMINI_API_KEY") else None
 chat_cooldown = commands.CooldownMapping.from_cooldown(1, 8, commands.BucketType.user)
 
 
-# Replies to everything in the chat channel. Elsewhere, to pings or her name.
+# Replies to pings and her name, and sometimes jumps in on her own.
 @bot.listen("on_message")
 async def chat_reply(message: discord.Message):
     if message.author.bot or message.guild is None:
@@ -382,7 +385,8 @@ async def chat_reply(message: discord.Message):
     name = message.guild.me.display_name
     in_chat_channel = message.channel.id == CHAT_CHANNEL_ID
     said_name = name.lower() in message.content.lower()
-    if not (in_chat_channel or said_name or bot.user in message.mentions):
+    spoken_to = said_name or bot.user in message.mentions
+    if not spoken_to and not (in_chat_channel and random.random() < RANDOM_CHANCE):
         return
 
     # One reply per user every 8 seconds, to limit spam and cost.
@@ -399,8 +403,10 @@ async def chat_reply(message: discord.Message):
             response = await ai.aio.models.generate_content(
                 model=CHAT_MODEL,
                 contents=f"Recent chat:\n{transcript}\n\n"
-                f"Write your reply to {message.author.display_name}'s latest message. "
-                "Only output the reply.",
+                + (f"Reply to {message.author.display_name}'s latest message. "
+                   if spoken_to else
+                   "Nobody asked you. Jump into the conversation naturally. ")
+                + "Only output your message.",
                 config=types.GenerateContentConfig(
                     system_instruction=f"You are {name}, a bot in this Discord server. "
                     f"Messages mentioning {name} or @{name} are talking to YOU. "
@@ -410,7 +416,8 @@ async def chat_reply(message: discord.Message):
             )
         text = (response.text or "").strip()
         if text:
-            await message.reply(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+            send = message.reply if spoken_to else message.channel.send
+            await send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
     except Exception as error:
         print(f"Chat error: {error}")
 
