@@ -3,6 +3,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 import discord
+from anthropic import AsyncAnthropic
 from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
@@ -15,9 +16,17 @@ DATABASE = os.getenv("DATABASE_PATH", "babu_boosts.sqlite3")
 if not TOKEN:
     raise RuntimeError("Missing DISCORD_TOKEN. Add your bot token to the .env file.")
 
+# Edit this to change how your bot talks.
+PERSONALITY = """You are BABU's Discord bot. You're cute, friendly and a bit playful,
+and you use a ♡ now and then. Keep replies short, like a normal chat message.
+You're an AI bot, so never claim to be a human."""
+
+CHAT_MODEL = "claude-haiku-5-5"
+
 intents = discord.Intents.default()
 intents.guilds = True
 intents.members = True  # Enable Server Members Intent in the Discord Developer Portal.
+intents.message_content = True  # Enable Message Content Intent in the Developer Portal.
 
 db = sqlite3.connect(DATABASE)
 db.execute("""
@@ -353,6 +362,62 @@ async def backfill_report(interaction: discord.Interaction):
 bot.tree.add_command(boost_group)
 
 
+# ---------- Chat feature ----------
+ai = AsyncAnthropic()  # reads ANTHROPIC_API_KEY from Railway
+chat_cooldown = commands.CooldownMapping.from_cooldown(1, 8, commands.BucketType.user)
+
+
+# Replies when someone @mentions the bot or replies to it.
+@bot.listen("on_message")
+async def chat_reply(message: discord.Message):
+    if message.author.bot or message.guild is None:
+        return
+    if bot.user not in message.mentions:
+        return
+
+    # One reply per user every 8 seconds, to limit spam and cost.
+    if chat_cooldown.update_rate_limit(message):
+        return
+
+    try:
+        async with message.channel.typing():
+            history = [m async for m in message.channel.history(limit=10)]
+            transcript = "\n".join(
+                f"{m.author.display_name}: {m.clean_content}"
+                for m in reversed(history)
+            )
+            response = await ai.messages.create(
+                model=CHAT_MODEL,
+                max_tokens=1000,
+                system=PERSONALITY,
+                messages=[{
+                    "role": "user",
+                    "content": f"Recent chat:\n{transcript}\n\n"
+                    f"Write your reply to {message.author.display_name}'s latest message. "
+                    "Only output the reply.",
+                }],
+            )
+        text = "".join(b.text for b in response.content if b.type == "text").strip()
+        if text:
+            await message.reply(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+    except Exception as error:
+        print(f"Chat error: {error}")
+
+
+# /say lets admins speak through the bot.
+@bot.tree.command(name="say", description="Send a message as the bot")
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.checks.has_permissions(manage_guild=True)
+async def say(interaction: discord.Interaction, text: str):
+    await interaction.response.defer(ephemeral=True)
+    try:
+        await interaction.channel.send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
+        await interaction.followup.send("Sent ♡", ephemeral=True)
+    except discord.HTTPException:
+        await interaction.followup.send("I couldn't send that here.", ephemeral=True)
+
+
 @bot.event
 async def on_member_update(before: discord.Member, after: discord.Member):
     if before.premium_since == after.premium_since:
@@ -386,7 +451,8 @@ async def on_ready():
         )
     )
     print(f"♡ BABU BOOST MANAGER is online as {bot.user} ♡")
-    
+
+
 @boost_setup.error
 @backfill_preview.error
 @backfill_sync.error
