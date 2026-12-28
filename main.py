@@ -3,10 +3,11 @@ import sqlite3
 from datetime import datetime, timezone
 
 import discord
-from anthropic import AsyncAnthropic
 from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
+from google import genai
+from google.genai import types
 
 load_dotenv()
 
@@ -21,7 +22,7 @@ PERSONALITY = """You are BABU's Discord bot. You're cute, friendly and a bit pla
 and you use a ♡ now and then. Keep replies short, like a normal chat message.
 You're an AI bot, so never claim to be a human."""
 
-CHAT_MODEL = "claude-haiku-5-5"
+CHAT_MODEL = "gemini-3.1-flash-lite"
 
 intents = discord.Intents.default()
 intents.guilds = True
@@ -363,7 +364,8 @@ bot.tree.add_command(boost_group)
 
 
 # ---------- Chat feature ----------
-ai = AsyncAnthropic()  # reads ANTHROPIC_API_KEY from Railway
+# Without a GEMINI_API_KEY, chat is off but everything else still works.
+ai = genai.Client() if os.getenv("GEMINI_API_KEY") else None
 chat_cooldown = commands.CooldownMapping.from_cooldown(1, 8, commands.BucketType.user)
 
 
@@ -372,7 +374,7 @@ chat_cooldown = commands.CooldownMapping.from_cooldown(1, 8, commands.BucketType
 async def chat_reply(message: discord.Message):
     if message.author.bot or message.guild is None:
         return
-    if bot.user not in message.mentions:
+    if ai is None or bot.user not in message.mentions:
         return
 
     # One reply per user every 8 seconds, to limit spam and cost.
@@ -386,18 +388,14 @@ async def chat_reply(message: discord.Message):
                 f"{m.author.display_name}: {m.clean_content}"
                 for m in reversed(history)
             )
-            response = await ai.messages.create(
+            response = await ai.aio.models.generate_content(
                 model=CHAT_MODEL,
-                max_tokens=1000,
-                system=PERSONALITY,
-                messages=[{
-                    "role": "user",
-                    "content": f"Recent chat:\n{transcript}\n\n"
-                    f"Write your reply to {message.author.display_name}'s latest message. "
-                    "Only output the reply.",
-                }],
+                contents=f"Recent chat:\n{transcript}\n\n"
+                f"Write your reply to {message.author.display_name}'s latest message. "
+                "Only output the reply.",
+                config=types.GenerateContentConfig(system_instruction=PERSONALITY),
             )
-        text = "".join(b.text for b in response.content if b.type == "text").strip()
+        text = (response.text or "").strip()
         if text:
             await message.reply(text[:2000], allowed_mentions=discord.AllowedMentions.none())
     except Exception as error:
