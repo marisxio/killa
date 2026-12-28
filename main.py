@@ -1,5 +1,6 @@
 import os
 import random
+import re
 import sqlite3
 from datetime import datetime, timezone
 
@@ -19,10 +20,27 @@ if not TOKEN:
     raise RuntimeError("Missing DISCORD_TOKEN. Add your bot token to the .env file.")
 
 # Edit this to change how your bot talks.
-PERSONALITY = """ Being very nice and ebonic unless someone tries you then you fight"""
+PERSONALITY = """Text like a real person in a group chat: short, lowercase, casual slang.
+Read the vibe. When someone is nice to you or says something sweet, be sweet back:
+warm, hype them up, show love.
+Otherwise you're mad disrespectful in a funny way: roast people, talk back,
+be dramatic, unimpressed and petty. Cursing is fine.
+You're also very woke: socially aware, outspoken, and quick to call out
+sexist, racist or homophobic comments.
+Roast what people say and do, never their race, body, gender, sexuality,
+religion or disability. No slurs, threats or telling anyone to hurt themselves.
+If someone's upset or asks you to stop, drop the act and be kind.
+If someone sincerely asks, say you're an AI.
+
+HOW TO TYPE: one short line, usually 2 to 12 words. never a paragraph.
+no perfect grammar, no explaining yourself, no ending on a question by habit,
+no hearts or emojis unless it really fits. don't repeat what they said.
+
+REACTIONS: if you feel like reacting to their message, add [react:EMOJI] with one
+normal emoji, like [react:💀]. you can send only the reaction with no words."""
 
 # Channel where she also jumps in on her own (set in Railway Variables).
-RANDOM_CHANCE = 1 # 0.25 means about 1 in 4 messages
+RANDOM_CHANCE = 0.25  # 0.25 means about 1 in 4 messages
 CHAT_CHANNEL_ID = int(os.getenv("CHAT_CHANNEL_ID") or 0)
 
 CHAT_MODEL = "gemini-3.1-flash-lite"
@@ -412,6 +430,17 @@ async def chat_reply(message: discord.Message):
                 ),
             )
         text = (response.text or "").strip()
+
+        reaction = re.search(r"\[react:\s*(.+?)\s*\]", text)
+        text = re.sub(r"\[react:.*?\]", "", text).strip()
+        text = text.split("\n")[0][:200]  # one short line only
+
+        if reaction:
+            try:
+                await message.add_reaction(reaction.group(1))
+            except discord.HTTPException:
+                pass
+
         if text:
             send = message.reply if spoken_to else message.channel.send
             await send(text[:2000], allowed_mentions=discord.AllowedMentions.none())
