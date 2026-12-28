@@ -32,7 +32,7 @@ If someone's upset or asks you to stop, drop the act and be kind.
 If someone sincerely asks, say you're an AI."""
 
 # Channel where she also jumps in on her own (set in Railway Variables).
-RANDOM_CHANCE = 0.25  # 0.25 means about 1 in 4 messages
+RANDOM_CHANCE = 1 # 0.25 means about 1 in 4 messages
 CHAT_CHANNEL_ID = int(os.getenv("CHAT_CHANNEL_ID") or 0)
 
 CHAT_MODEL = "gemini-3.1-flash-lite"
