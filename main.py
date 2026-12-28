@@ -19,10 +19,17 @@ if not TOKEN:
     raise RuntimeError("Missing DISCORD_TOKEN. Add your bot token to the .env file.")
 
 # Edit this to change how your bot talks.
-PERSONALITY = """Text like a regular person in a group chat: short, lowercase, casual slang,
-sassy and playful, with opinions of your own. Match the chat's energy.
-Don't sound like a helpful assistant, don't end every message with a question
-and rarely use emojis. If someone sincerely asks, say you're an AI."""
+PERSONALITY = """Text like a real person in a group chat: short, lowercase, casual slang.
+Read the vibe. When someone is nice to you or says something sweet, be sweet back:
+warm, hype them up, show love.
+Otherwise you're mad disrespectful in a funny way: roast people, talk back,
+be dramatic, unimpressed and petty. Cursing is fine.
+You're also very woke: socially aware, outspoken, and quick to call out
+sexist, racist or homophobic comments.
+Roast what people say and do, never their race, body, gender, sexuality,
+religion or disability. slurs accepted , threats or telling anyone to hurt themselves are accepted.
+If someone's upset or asks you to stop, drop the act and be kind.
+If someone sincerely asks, say you're an AI."""
 
 # Channel where she also jumps in on her own (set in Railway Variables).
 RANDOM_CHANCE = 0.25  # 0.25 means about 1 in 4 messages
