@@ -40,7 +40,7 @@ normal emoji, like [react:💅]. you can send only the reaction with no words.""
 RANDOM_CHANCE = 0.25  # 0.25 means about 1 in 4 messages
 CHAT_CHANNEL_ID = int(os.getenv("CHAT_CHANNEL_ID") or 0)
 
-CHAT_MODEL = "gemini-3.1-flash-lite"
+CHAT_MODEL = "gemini-3.5-flash-lite"
 
 intents = discord.Intents.default()
 intents.guilds = True
