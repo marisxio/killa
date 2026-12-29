@@ -9,7 +9,7 @@ from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 load_dotenv()
 
@@ -37,10 +37,11 @@ REACTIONS: if you feel like reacting to their message, add [react:EMOJI] with on
 normal emoji, like [react:💅]. you can send only the reaction with no words."""
 
 # Channel where she also jumps in on her own (set in Railway Variables).
-RANDOM_CHANCE = 0.25  # 0.25 means about 1 in 4 messages
+RANDOM_CHANCE = 0.1  # 0.1 means about 1 in 10 messages
 CHAT_CHANNEL_ID = int(os.getenv("CHAT_CHANNEL_ID") or 0)
 
-CHAT_MODEL = "gemini-3.5-flash-lite"
+# She tries these in order. If one hits its limit, she uses the next.
+CHAT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
 intents = discord.Intents.default()
 intents.guilds = True
@@ -384,7 +385,20 @@ bot.tree.add_command(boost_group)
 # ---------- Chat feature ----------
 # Without a GEMINI_API_KEY, chat is off but everything else still works.
 ai = genai.Client() if os.getenv("GEMINI_API_KEY") else None
-chat_cooldown = commands.CooldownMapping.from_cooldown(1, 8, commands.BucketType.user)
+chat_cooldown = commands.CooldownMapping.from_cooldown(1, 20, commands.BucketType.user)
+
+
+async def ask_gemini(contents, config):
+    for model in CHAT_MODELS:
+        try:
+            return await ai.aio.models.generate_content(
+                model=model, contents=contents, config=config
+            )
+        except errors.APIError as error:
+            print(f"Chat error on {model}: {error.code} {error.status}")
+            if error.code not in (404, 429, 500, 503):
+                break
+    return None
 
 
 # Replies to pings and her name, and sometimes jumps in on her own.
@@ -402,7 +416,7 @@ async def chat_reply(message: discord.Message):
     if not spoken_to and not (in_chat_channel and random.random() < RANDOM_CHANCE):
         return
 
-    # One reply per user every 8 seconds, to limit spam and cost.
+    # One reply per user every 20 seconds, to limit spam and cost.
     if chat_cooldown.update_rate_limit(message):
         return
 
@@ -413,8 +427,7 @@ async def chat_reply(message: discord.Message):
                 f"{m.author.display_name}: {m.clean_content}"
                 for m in reversed(history)
             )
-            response = await ai.aio.models.generate_content(
-                model=CHAT_MODEL,
+            response = await ask_gemini(
                 contents=f"Recent chat:\n{transcript}\n\n"
                 + (f"Reply to {message.author.display_name}'s latest message. "
                    if spoken_to else
@@ -427,6 +440,8 @@ async def chat_reply(message: discord.Message):
                     f"in the third person or tag yourself.\n{PERSONALITY}"
                 ),
             )
+        if response is None:
+            return
         text = (response.text or "").strip()
 
         reaction = re.search(r"\[react:\s*(.+?)\s*\]", text)
